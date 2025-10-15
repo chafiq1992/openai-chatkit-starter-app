@@ -1,4 +1,6 @@
-import { WORKFLOW_ID } from "@/lib/config";
+// Resolve workflow id at runtime from environment variables instead of relying on
+// a build-time inlined value. This lets Cloud Run runtime envs work without
+// needing the var during Cloud Build.
 
 export const runtime = "edge";
 
@@ -40,8 +42,12 @@ export async function POST(request: Request): Promise<Response> {
     const { userId, sessionCookie: resolvedSessionCookie } =
       await resolveUserId(request);
     sessionCookie = resolvedSessionCookie;
-    const resolvedWorkflowId =
-      parsedBody?.workflow?.id ?? parsedBody?.workflowId ?? WORKFLOW_ID;
+    const bodyWorkflowId = coalesceNonEmpty(
+      parsedBody?.workflow?.id,
+      parsedBody?.workflowId
+    );
+    const envWorkflowId = getRuntimeWorkflowId();
+    const resolvedWorkflowId = bodyWorkflowId ?? envWorkflowId;
 
     if (process.env.NODE_ENV !== "production") {
       console.info("[create-session] handling request", {
@@ -145,6 +151,28 @@ function methodNotAllowedResponse(): Response {
     headers: { "Content-Type": "application/json" },
   });
 }
+function getRuntimeWorkflowId(): string | null {
+  const candidates = [
+    process.env.CHATKIT_WORKFLOW_ID,
+    process.env.NEXT_PUBLIC_CHATKIT_WORKFLOW_ID,
+  ];
+  return coalesceNonEmpty(...candidates);
+}
+
+function coalesceNonEmpty(
+  ...values: Array<string | null | undefined>
+): string | null {
+  for (const value of values) {
+    if (typeof value === "string") {
+      const trimmed = value.trim();
+      if (trimmed) {
+        return trimmed;
+      }
+    }
+  }
+  return null;
+}
+
 
 async function resolveUserId(request: Request): Promise<{
   userId: string;
