@@ -233,7 +233,7 @@ export function ChatKitPanel({
         }
       }
     },
-    [isWorkflowConfigured, setErrorState]
+    [setErrorState]
   );
 
   const chatkit = useChatKit({
